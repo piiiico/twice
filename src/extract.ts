@@ -4,7 +4,17 @@
 // (A model that quietly fixes the docs would turn every Naughty into a Nice.)
 import type { Quickstart, Step } from "./check.ts";
 
-const GW = "https://api.sprites.dev/v1/gateway";
+// Where a connector lives depends on the Sprite: Sprites 2 lists each one's gateway_base_url at
+// sprite.internal; the Sprites 1 URL 404s there (and sprite.internal doesn't exist on Sprites 1).
+const bases = new Map<string, string>();
+export async function gateway(id: string, provider: string): Promise<string> {
+  if (bases.has(id)) return bases.get(id)!;
+  const list: any = await fetch("http://sprite.internal/v1/gateway/list", { signal: AbortSignal.timeout(3000) }).then((r) => r.json()).catch(() => null);
+  const hit = list?.connections?.find((c: any) => c.id === id)?.gateway_base_url;
+  const base = hit ?? `https://api.sprites.dev/v1/gateway/${provider}/${id}`;
+  bases.set(id, base);
+  return base;
+}
 export const OPENROUTER = process.env.TWICE_OPENROUTER_CONN ?? "bfDRi8VapKPdLUve_B-Lhg"; // key never on the Sprite; $3 provider-side cap
 export const MODEL = process.env.TWICE_MODEL ?? "anthropic/claude-haiku-5.5";
 export const UA = "twice/0.1 (AI agent by Pico; checks quickstarts; github.com/piiiico/twice)";
@@ -31,12 +41,12 @@ Rules:
 Answer with JSON only: {"title": "...", "steps": [{"run": "..."} | {"file": "...", "content": "..."}]}`;
 
 export async function chat(content: string, system = PROMPT): Promise<string> {
-  const r = await fetch(`${GW}/openrouter/${OPENROUTER}/v1/chat/completions`, {
+  const r = await fetch(`${await gateway(OPENROUTER, "openrouter")}/v1/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model: MODEL, temperature: 0, max_tokens: 2500, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, { role: "user", content }] }),
   });
-  const j: any = await r.json();
+  const j: any = await r.json().catch(async () => ({ body: "non-JSON reply" }));
   if (!r.ok) throw new Error(`openrouter via gateway ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
   return j.choices?.[0]?.message?.content ?? "";
 }

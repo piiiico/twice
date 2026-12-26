@@ -35,3 +35,7 @@ test("extraction consensus: judge only when >=2 of 3 readings give the same step
   expect(agree([A, C, new Error("x")]).why).toContain("couldn't agree");
   expect(agree([A, { steps: [{ run: "npm i x" }], dropped: [] }, C]).pick).toBeUndefined();
 });
+test("our own sudo breaking (seen 12-26 under parallel load) is never NAUGHTY", () => {
+  const e = { failed_step: 0, first_error: "sudo: error initializing audit plugin sudoers_audit" };
+  expect(judge(qs, [run(e), run(e)]).verdict).toBe("FLAKY");
+});

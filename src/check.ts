@@ -22,7 +22,7 @@ const NOISE = /^\s*$|bind: warning: line editing not enabled|no job control in t
 // Same for Node: a user-writable global prefix, as nvm/Homebrew users have, so `npm i -g` works.
 const STRANGER = "{ [ -d ~/.venv ] || python3 -m venv ~/.venv; } && . ~/.venv/bin/activate && export NPM_CONFIG_PREFIX=~/.npm-global PATH=~/.npm-global/bin:$PATH";
 // Errors that blame our sandbox, not the docs. Never NAUGHTY on these.
-const OUR_FAULT = /EACCES|Permission denied|must be run as root|are you root|sudo: a password is required|No space left/i;
+const OUR_FAULT = /^sudo: |EACCES|Permission denied|must be run as root|are you root|sudo: a password is required|No space left/i;
 
 // A new Sprite user's PATH minus anything personal: /.sprite/bin holds the image's python/node shims.
 const SPRITE_PATH = "/.sprite/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";

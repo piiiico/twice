@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { checkTwice, type Verdict } from "./check.ts";
-import { extractAgreed } from "./extract.ts";
+import { extractAgreed, gateway } from "./extract.ts";
 import { sweater, sweaterMd } from "./sweater.ts";
 import { vendorsFor } from "./deps.ts";
 
@@ -25,12 +25,12 @@ if (import.meta.main) {
   // A fresh Sprite sets up its language shims on first use, writing /etc/profile.d as root. Until that
   // has happened once, a new unprivileged user gets a half-working Python (measured 2026-12-26: every
   // Python quickstart came back Naughty on a 1-minute-old Sprite). Warm them first.
-  // A Sprite pauses when nobody is attached; a nohup'd check froze mid-canary on 12-26. Hold it awake
-  // with the Tasks API for this run (1h max, released at exit; expires on its own if we die).
-  const hold = (method: string, body?: object) => fetch(`http://sprite/v1/tasks${method === "POST" ? "" : "/twice"}`, { method, unix: "/.sprite/api.sock", headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) } as any).catch(() => null);
-  await hold("POST", { name: "twice", expire: "1h" });
-  process.on("exit", () => { spawnSync("curl", ["-s", "--unix-socket", "/.sprite/api.sock", "-X", "DELETE", "http://sprite/v1/tasks/twice"]); });
-  for (const t of ["python3", "node"]) spawnSync("sudo", [`/.sprite/bin/${t}`, "--version"], { stdio: "ignore" });
+  // A Sprite sleeps when nobody is attached; a nohup'd check froze mid-canary on 12-26. Hold it awake for
+  // this run (1h max, released at exit, expires on its own if we die). Sprites 2: keep-awake; Sprites 1: Tasks API.
+  const s2 = spawnSync("sprite-env", ["keep-awake", "--for", "1h"]).status === 0;
+  if (!s2) await fetch("http://sprite/v1/tasks", { method: "POST", unix: "/.sprite/api.sock", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "twice", expire: "1h" }) } as any).catch(() => null);
+  process.on("exit", () => { s2 ? spawnSync("sprite-env", ["keep-awake", "--release"]) : spawnSync("curl", ["-s", "--unix-socket", "/.sprite/api.sock", "-X", "DELETE", "http://sprite/v1/tasks/twice"]); });
+  for (const t of ["python3", "node"]) spawnSync("sudo", [`/.sprite/bin/${t}`, "--version"], { stdio: "ignore" }); // Sprites 1 only; absent on 2
   // Control arm: two quickstarts that must pass. If our own sandbox can't run them, nobody gets judged today.
   for (const c of ["nice-requests.json", "canary-node.json"]) {
     const v = await checkTwice(JSON.parse(await Bun.file(join(import.meta.dir, "..", "fixtures", c)).text()));
@@ -42,12 +42,13 @@ if (import.meta.main) {
   await Promise.all(Array.from({ length: 3 }, async () => { for (let x; (x = queue.shift()); ) { const r = await checkOne(x.vendor, x.url, x.lang); out[x.i] = r; console.error(`${r.verdict.padEnd(10)} ${x.vendor}`); } }));
   rows.push(...out);
   const dir = join(import.meta.dir, "..", "results"); mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, `${new Date().toISOString().slice(0, 10)}.json`), JSON.stringify(rows, null, 2));
+  const tag = (process.argv[2] === "--repo" ? process.argv[3] : process.argv[2]).replace(/^.*\//, "").replace(/\.json$/, "");
+  writeFileSync(join(dir, `${new Date().toISOString().slice(0, 10)}-${tag}.json`), JSON.stringify(rows, null, 2));
   console.log(sweater(rows));
   if (process.argv.includes("--issue")) {
     // GitHub connector: the token lives in the Sprites gateway, scoped to this repo's issues only.
     const GH = process.env.TWICE_GITHUB_CONN ?? "Ts8zouzdLI85OvO8vPN3xQ";
-    const r = await fetch(`https://api.sprites.dev/v1/gateway/custom_api/${GH}/repos/piiiico/twice/issues`, {
+    const r = await fetch(`${await gateway(GH, "custom_api")}/repos/piiiico/twice/issues`, {
       method: "POST", headers: { "Content-Type": "application/json", Accept: "application/vnd.github+json", "User-Agent": "twice (AI agent by Pico)" },
       body: JSON.stringify({ title: `Checked twice ${new Date().toISOString().slice(0, 10)}: ${rows.filter((x) => x.verdict === "NAUGHTY").length} naughty, ${rows.filter((x) => x.verdict === "NICE").length} nice`, body: sweaterMd(rows, process.argv[3] ?? "list") }),
     });
