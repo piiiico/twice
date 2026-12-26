@@ -1,0 +1,1 @@
+{"vendor":"canary: node","url":"(control)","steps":[{"run":"mkdir -p canary && cd canary && npm init -y >/dev/null && npm install left-pad"},{"file":"canary/index.js","content":"console.log(require('left-pad')('ok', 4))\n"},{"run":"cd canary && node index.js"}]}

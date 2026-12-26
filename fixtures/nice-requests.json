@@ -1,1 +1,1 @@
-{"vendor":"fixture: requests","url":"(fixture)","steps":[{"run":"pip install requests"},{"file":"main.py","content":"import requests\nprint(requests.get('https://example.com').status_code)\n"},{"run":"python main.py"}]}
+{"vendor":"canary: python venv","url":"(control)","steps":[{"run":"python -c \"import sys; assert sys.prefix != sys.base_prefix, 'stranger venv not active'\""},{"run":"pip install requests"},{"file":"main.py","content":"import requests\nprint(requests.get('https://example.com').status_code)\n"},{"run":"python main.py"}]}

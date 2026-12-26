@@ -20,3 +20,21 @@ export function sweater(rows: { vendor: string; verdict: string; why: string; re
   out.push(knit(w));
   return out.join("\n");
 }
+
+// Same list for a GitHub issue (no ANSI). Knitted borders survive; colours don't.
+export function sweaterMd(rows: { vendor: string; url?: string; verdict: string; why: string; repro?: string[] }[], repo: string): string {
+  const border = "🟥🎄".repeat(12);
+  const out = [border, "", `### The list, checked twice: ${repo}`, ""];
+  for (const v of ["NAUGHTY", "FLAKY", "UNREADABLE", "NICE"]) {
+    const rs = rows.filter((r) => r.verdict === v);
+    if (!rs.length) continue;
+    out.push(`**${v === "NAUGHTY" ? "🎅 Naughty" : v === "NICE" ? "🎁 Nice" : "🤷 " + v[0] + v.slice(1).toLowerCase()}** (${rs.length})`, "");
+    for (const r of rs) {
+      out.push(`- **${r.vendor}** — ${r.why}${r.url ? ` ([page](${r.url}))` : ""}`);
+      if (r.repro) out.push("  ```", ...r.repro.map((l) => "  " + l), "  ```");
+    }
+    out.push("");
+  }
+  out.push("Each quickstart ran twice, each time as a brand-new user on a Fly Sprite holding no keys. Naughty means both runs broke on the same step, with the same error, before any API key mattered.", "", border);
+  return out.join("\n");
+}
