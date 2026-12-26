@@ -1,0 +1,1 @@
+{"vendor":"fixture: openai no key","url":"(fixture)","steps":[{"run":"pip install openai"},{"file":"main.py","content":"from openai import OpenAI\nc = OpenAI(api_key='YOUR_API_KEY')\nprint(c.models.list())\n"},{"run":"python main.py"}]}
