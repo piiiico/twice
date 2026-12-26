@@ -15,11 +15,14 @@ export type Verdict = { vendor: string; url: string; verdict: "NICE" | "NAUGHTY"
 
 // The vendor asked for credentials = the docs got the stranger all the way to the API. That's a pass.
 const KEY_WALL = /\b(401|403)\b|unauthori[sz]ed|forbidden|invalid[ _-]?(api[ _-]?)?key|api[ _-]?key.{0,40}(missing|not (set|found|provided)|required|invalid)|(missing|no) (api[ _-]?)?(key|token|credentials)|authenticat(ion|e) (failed|error)|permission denied for api|not authenticated|token.{0,20}(invalid|expired)/i;
-const NOISE = /^\s*$|^(npm (notice|warn)|WARNING: |\[notice\]|  Downloading|  Using cached|Collecting |Requirement already|Installing collected|Successfully installed|added \d+ packages|\d+ packages are looking|run `npm fund`|found 0 vulnerabilities|Resolved |Prepared |Installed |Audited |\s+\+ )/;
+const NOISE = /^\s*$|bind: warning: line editing not enabled|no job control in this shell|cannot set terminal process group|^(npm (notice|warn)|WARNING: |\[notice\]|  Downloading|  Using cached|Collecting |Requirement already|Installing collected|Successfully installed|added \d+ packages|\d+ packages are looking|run `npm fund`|found 0 vulnerabilities|Resolved |Prepared |Installed |Audited |\s+\+ )/;
 
 // Assumption, stated in the README: the stranger has a Python venv active (every modern Python
 // quickstart assumes one; Ubuntu refuses system-wide pip installs) and nothing else.
-const STRANGER = "{ [ -d ~/.venv ] || python3 -m venv ~/.venv; } && . ~/.venv/bin/activate";
+// Same for Node: a user-writable global prefix, as nvm/Homebrew users have, so `npm i -g` works.
+const STRANGER = "{ [ -d ~/.venv ] || python3 -m venv ~/.venv; } && . ~/.venv/bin/activate && export NPM_CONFIG_PREFIX=~/.npm-global PATH=~/.npm-global/bin:$PATH";
+// Errors that blame our sandbox, not the docs. Never NAUGHTY on these.
+const OUR_FAULT = /EACCES|Permission denied|must be run as root|are you root|sudo: a password is required|No space left/i;
 
 // A new Sprite user's PATH minus anything personal: /.sprite/bin holds the image's python/node shims.
 const SPRITE_PATH = "/.sprite/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
@@ -64,8 +67,9 @@ export function runOnce(qs: Quickstart, tag: string): Run {
         continue;
       }
       if (!s.run) continue;
-      // env -i: nothing from the elf leaks in. A login shell gives the stranger the image's normal PATH.
-      const r = sh(["sudo", "-u", user, "env", "-i", `HOME=${home}`, `USER=${user}`, `PATH=${SPRITE_PATH}`, "TERM=dumb", ...keyEnv(qs), "bash", "-lc", `cd ~ && ${STRANGER} && ${s.run}`], s.timeout_s ?? 300);
+      // env -i: nothing from the elf leaks in. -i -l = a new terminal tab: .bashrc runs, so an installer
+      // that says "restart your shell" gets what a real stranger's next tab would get.
+      const r = sh(["sudo", "-u", user, "env", "-i", `HOME=${home}`, `USER=${user}`, `PATH=${SPRITE_PATH}`, "TERM=dumb", ...keyEnv(qs), "bash", "-ilc", `cd ~ && ${STRANGER} && ${s.run}`], s.timeout_s ?? 300);
       // Docs that wrap the call in try/except print the error and exit 0. Read the output, not the exit code.
       const swallowed = r.code === 0 && !/^(pip|npm|pnpm|yarn|uv|bun) (install|add)/.test(s.run) && /Traceback|Exception:|\b\w*Error: |ERR!/.test(r.out);
       if (r.code !== 0 || swallowed) {
@@ -89,6 +93,7 @@ export function judge(qs: Quickstart, runs: Run[]): Verdict {
   const pass = (r: Run) => r.ok || r.reached_key;
   const base = { vendor: qs.vendor, url: qs.url, runs };
   if (pass(a) && pass(b)) return { ...base, verdict: "NICE", why: a.ok && b.ok ? "ran clean, twice" : "got all the way to asking for a key, twice" };
+  if (OUR_FAULT.test(a.first_error ?? "") || OUR_FAULT.test(b.first_error ?? "")) return { ...base, verdict: "FLAKY", why: "failed on our sandbox's permissions, not on their docs; not judged" };
   if (!pass(a) && !pass(b) && a.failed_step === b.failed_step && norm(a.first_error) === norm(b.first_error)) {
     const shown = qs.steps.slice(0, a.failed_step! + 1).map((s) => (s.file ? `# write ${s.file} as shown in the docs` : `$ ${s.run}`));
     return { ...base, verdict: "NAUGHTY", why: `step ${a.failed_step! + 1} breaks before any key is needed`, repro: [...shown, `→ ${a.first_error}`] };

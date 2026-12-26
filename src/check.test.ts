@@ -24,3 +24,7 @@ test("firstError skips pip's 'Ignored versions' noise and takes the dotted excep
 test("dummy key env for every KEY/TOKEN/SECRET name the docs read", () => {
   expect(keyEnv(qs)).toEqual(["X_API_KEY=twice-dummy-not-a-real-key"]);
 });
+test("sandbox permission errors are never NAUGHTY", () => {
+  const e = { failed_step: 0, first_error: "npm error code EACCES" };
+  expect(judge(qs, [run(e), run(e)]).verdict).toBe("FLAKY");
+});

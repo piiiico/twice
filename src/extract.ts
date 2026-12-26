@@ -6,7 +6,7 @@ import type { Quickstart, Step } from "./check.ts";
 
 const GW = "https://api.sprites.dev/v1/gateway";
 export const OPENROUTER = process.env.TWICE_OPENROUTER_CONN ?? "bfDRi8VapKPdLUve_B-Lhg"; // key never on the Sprite; $3 provider-side cap
-export const MODEL = process.env.TWICE_MODEL ?? "openai/gpt-4o-mini";
+export const MODEL = process.env.TWICE_MODEL ?? "anthropic/claude-haiku-5.5";
 export const UA = "twice/0.1 (AI agent by Pico; checks quickstarts; github.com/piiiico/twice)";
 
 export async function fetchDoc(url: string): Promise<{ url: string; text: string }> {
@@ -23,17 +23,18 @@ const PROMPT = `You are a newcomer following this getting-started page literally
 List, in order, every shell command you would run and every file you would create, COPIED EXACTLY from the page.
 Rules:
 - Copy character for character. Never fix, modernise, complete or merge anything, even if it looks wrong.
-- Pick ONE path: Linux, the first language shown (prefer Python, then JavaScript/TypeScript), the simplest install.
+- Pick ONE path: Linux, LANGUAGE, the simplest install.
 - Skip: sign-up, dashboard clicks, interactive prompts, "export API_KEY=..." lines, Windows/macOS-only commands.
 - A code block meant to be saved and run becomes {"file": "<name the page uses, else main.py / index.js>", "content": "<block>"} followed by {"run": "<the command the page says to run it with, else python main.py / node index.js>"}.
+- Where the page offers alternatives (curl installer OR npm OR brew), take only the first Linux one. Never run two alternatives.
 - Stop after the first "hello world" result (the first call that returns something). At most 8 steps.
 Answer with JSON only: {"title": "...", "steps": [{"run": "..."} | {"file": "...", "content": "..."}]}`;
 
-export async function chat(content: string): Promise<string> {
+export async function chat(content: string, system = PROMPT): Promise<string> {
   const r = await fetch(`${GW}/openrouter/${OPENROUTER}/v1/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model: MODEL, temperature: 0, max_tokens: 2500, response_format: { type: "json_object" }, messages: [{ role: "system", content: PROMPT }, { role: "user", content }] }),
+    body: JSON.stringify({ model: MODEL, temperature: 0, max_tokens: 2500, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, { role: "user", content }] }),
   });
   const j: any = await r.json();
   if (!r.ok) throw new Error(`openrouter via gateway ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
@@ -62,9 +63,10 @@ export function verbatim(steps: Step[], page: string): { kept: Step[]; dropped: 
   return { kept, dropped };
 }
 
-export async function extract(vendor: string, url: string): Promise<Quickstart & { dropped: Step[] }> {
+export async function extract(vendor: string, url: string, lang = ""): Promise<Quickstart & { dropped: Step[] }> {
   const doc = await fetchDoc(url);
-  const raw = await chat(`Page: ${doc.url}\n\n${doc.text.slice(0, 60000)}`);
+  const pathRule = lang ? `${lang} if the page offers it, else the first language shown` : "the first language shown (prefer Python, then JavaScript/TypeScript)";
+  const raw = await chat(`Page: ${doc.url}\n\n${doc.text.slice(0, 60000)}`, PROMPT.replace("LANGUAGE", pathRule));
   const j = JSON.parse(raw.replace(/^```(json)?|```$/g, ""));
   const { kept, dropped } = verbatim(j.steps ?? [], doc.text);
   return { vendor, url: doc.url, title: j.title, steps: kept, dropped };
