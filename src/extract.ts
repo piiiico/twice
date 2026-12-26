@@ -51,6 +51,9 @@ export async function chat(content: string, system = PROMPT): Promise<string> {
   return j.choices?.[0]?.message?.content ?? "";
 }
 
+// Models wrap JSON in ```fences``` even when asked not to (12-26 morning run died on it). Take the outermost object.
+export const json = (raw: string): any => JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+
 // Glue the stranger is allowed to run even though the page doesn't print it.
 const GLUE = /^(python3? |node |npx tsx |bun |cd |mkdir )/;
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -77,7 +80,7 @@ export async function extract(vendor: string, url: string, lang = ""): Promise<Q
   const doc = await fetchDoc(url);
   const pathRule = lang ? `${lang} if the page offers it, else the first language shown` : "the first language shown (prefer Python, then JavaScript/TypeScript)";
   const raw = await chat(`Page: ${doc.url}\n\n${doc.text.slice(0, 60000)}`, PROMPT.replace("LANGUAGE", pathRule));
-  const j = JSON.parse(raw.replace(/^```(json)?|```$/g, ""));
+  const j = json(raw);
   const { kept, dropped } = verbatim(j.steps ?? [], doc.text);
   return { vendor, url: doc.url, title: j.title, steps: kept, dropped };
 }

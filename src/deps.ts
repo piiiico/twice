@@ -1,7 +1,7 @@
 // Your repo -> the hosted APIs you depend on -> each vendor's quickstart URL.
 // Manifests are read from public raw.githubusercontent.com (no key needed); only writing the
 // report goes through the GitHub connector.
-import { chat, UA } from "./extract.ts";
+import { chat, json, UA } from "./extract.ts";
 
 const H = { "User-Agent": UA };
 
@@ -28,7 +28,7 @@ async function homepage(d: { eco: string; name: string }): Promise<string> {
 // quickstart in the vendor's llms.txt. No llms.txt or no quickstart in it -> skipped, and said so.
 export async function vendorsFor(repo: string): Promise<{ vendor: string; url: string; lang: string }[]> {
   const deps = await manifestDeps(repo);
-  const pick = JSON.parse(await chat(JSON.stringify(deps), `From this dependency list, return ONLY packages that are the official SDK/client of a hosted commercial API or SaaS (e.g. stripe, openai, @pinecone-database/pinecone, deepgram-sdk). Not frameworks, utilities, test tools, cloud-agnostic libs. JSON: {"sdks":[{"name":"...","eco":"npm|pypi","vendor":"Vendor name","docs_host":"the vendor's developer docs host, e.g. docs.stripe.com"}]}`)).sdks ?? [];
+  const pick = json(await chat(JSON.stringify(deps), `From this dependency list, return ONLY packages that are the official SDK/client of a hosted commercial API or SaaS (e.g. stripe, openai, @pinecone-database/pinecone, deepgram-sdk). Not frameworks, utilities, test tools, cloud-agnostic libs. JSON: {"sdks":[{"name":"...","eco":"npm|pypi","vendor":"Vendor name","docs_host":"the vendor's developer docs host, e.g. docs.stripe.com"}]}`)).sdks ?? [];
   const out: { vendor: string; url: string; lang: string }[] = [];
   for (const s of pick) {
     const hp = await homepage(s);
@@ -41,7 +41,7 @@ export async function vendorsFor(repo: string): Promise<{ vendor: string; url: s
       const cands = [...new Set([...t.matchAll(/\((https?:\/\/[^)\s]+)\)/g)].map((m) => m[1]).filter((u) => /quick-?start|get(ting)?-started/i.test(u)))].slice(0, 40);
       if (cands.length > 1) {
         const lang = s.eco === "npm" ? "Node.js/TypeScript" : "Python";
-        const i = JSON.parse(await chat(JSON.stringify(cands), `Pick the ONE url that is the main getting-started page for using ${s.vendor}'s API from ${lang} (the ${s.name} package). JSON: {"index": <0-based>}`)).index;
+        const i = json(await chat(JSON.stringify(cands), `Pick the ONE url that is the main getting-started page for using ${s.vendor}'s API from ${lang} (the ${s.name} package). JSON: {"index": <0-based>}`)).index;
         url = cands[i] ?? cands[0];
       } else url = cands[0] ?? "";
       if (url) break;

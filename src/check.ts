@@ -91,6 +91,9 @@ export async function runOnce(qs: Quickstart, tag: string): Promise<Run> {
     await sh(["sudo", "userdel", "-r", "-f", user], 30);
   }
   res.secs = Math.round((Date.now() - t0) / 100) / 10;
+  // One line per stranger, so a watcher sees the two fresh runs happen (stderr; the report stays on stdout).
+  const how = res.ok ? "\x1b[32mran clean\x1b[0m" : res.reached_key ? "\x1b[32mreached the key wall\x1b[0m" : `\x1b[31mbroke at step ${res.failed_step! + 1}\x1b[0m`;
+  console.error(`  \x1b[2m${qs.vendor} · new user ${user}, empty HOME, no keys →\x1b[0m ${how} \x1b[2m(${res.secs}s)\x1b[0m`);
   return res;
 }
 

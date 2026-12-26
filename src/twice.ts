@@ -32,6 +32,7 @@ if (import.meta.main) {
   process.on("exit", () => { s2 ? spawnSync("sprite-env", ["keep-awake", "--release"]) : spawnSync("curl", ["-s", "--unix-socket", "/.sprite/api.sock", "-X", "DELETE", "http://sprite/v1/tasks/twice"]); });
   for (const t of ["python3", "node"]) spawnSync("sudo", [`/.sprite/bin/${t}`, "--version"], { stdio: "ignore" }); // Sprites 1 only; absent on 2
   // Control arm: two quickstarts that must pass. If our own sandbox can't run them, nobody gets judged today.
+  console.error("canaries first: two quickstarts that must pass, or our sandbox is the problem");
   for (const c of ["nice-requests.json", "canary-node.json"]) {
     const v = await checkTwice(JSON.parse(await Bun.file(join(import.meta.dir, "..", "fixtures", c)).text()));
     if (v.verdict !== "NICE") { console.error(`canary ${c} came back ${v.verdict}: ${JSON.stringify(v.runs.map((r) => r.first_error))}; sandbox is sick, judging nothing`); process.exit(3); }

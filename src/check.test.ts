@@ -39,3 +39,9 @@ test("our own sudo breaking (seen 12-26 under parallel load) is never NAUGHTY", 
   const e = { failed_step: 0, first_error: "sudo: error initializing audit plugin sudoers_audit" };
   expect(judge(qs, [run(e), run(e)]).verdict).toBe("FLAKY");
 });
+
+test("model JSON in ```fences``` still parses (12-26 morning-list crash)", async () => {
+  const { json } = await import("./extract.ts");
+  expect(json('```json\n{"index": 2}\n```').index).toBe(2);
+  expect(json('{"sdks":[]}').sdks).toEqual([]);
+});
