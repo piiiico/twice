@@ -1,0 +1,6 @@
+[{"vendor":"Box (Python SDK)","url":"https://developer.box.com/guides/tooling/sdks/python","lang":"Python"},
+ {"vendor":"Box (npm box)","url":"https://developer.box.com/guides/tooling/box-npm-package","lang":"JavaScript/TypeScript (Node.js)"},
+ {"vendor":"Pinecone","url":"https://docs.pinecone.io/guides/get-started/quickstart","lang":"Python"},
+ {"vendor":"Deepgram","url":"https://developers.deepgram.com/docs/pre-recorded-audio","lang":"Python"},
+ {"vendor":"WorkOS (Vault)","url":"https://workos.com/docs/vault/quick-start","lang":"JavaScript/TypeScript (Node.js)"},
+ {"vendor":"WorkOS (Directory Sync)","url":"https://workos.com/docs/directory-sync/quick-start","lang":"JavaScript/TypeScript (Node.js)"}]

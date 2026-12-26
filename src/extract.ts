@@ -72,7 +72,24 @@ export async function extract(vendor: string, url: string, lang = ""): Promise<Q
   return { vendor, url: doc.url, title: j.title, steps: kept, dropped };
 }
 
+// The extractor is a stochastic oracle (measured 12-26: the same page gave steps once and nothing the
+// next run). So read the page three times and judge only what at least two readings agree on.
+export const stepKey = (steps: Step[]) => JSON.stringify(steps.map((s) => (s.file ? ["f", s.file, squash(s.content ?? "")] : ["r", squash(s.run ?? "")])));
+export function agree<T extends { steps: Step[]; dropped: Step[] }>(reads: (T | Error)[], need = 2): { pick?: T; why?: string } {
+  const ok = reads.filter((r): r is T => !(r instanceof Error));
+  const groups = new Map<string, T[]>();
+  for (const r of ok) { const k = stepKey([...r.steps, ...r.dropped]); groups.set(k, [...(groups.get(k) ?? []), r]); }
+  const best = [...groups.values()].sort((a, b) => b.length - a.length)[0];
+  if (!best || best.length < need) return { why: `the model couldn't agree on the steps (${ok.length}/${reads.length} readings, largest match ${best?.length ?? 0}); not judged` };
+  return { pick: best[0] };
+}
+export async function extractAgreed(vendor: string, url: string, lang = "", n = 3) {
+  const reads = await Promise.all(Array.from({ length: n }, () => extract(vendor, url, lang).catch((e) => (e instanceof Error ? e : new Error(String(e))))));
+  return { ...agree(reads), reads };
+}
+
 if (import.meta.main) {
   const [vendor, url] = process.argv.slice(2);
-  console.log(JSON.stringify(await extract(vendor, url), null, 2));
+  const r = await extractAgreed(vendor, url);
+  console.log(JSON.stringify(r.pick ?? r.why, null, 2));
 }

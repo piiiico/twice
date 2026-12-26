@@ -4,7 +4,7 @@
 //   NICE    both runs finished, or both got as far as the vendor asking for a key
 //   NAUGHTY both runs broke BEFORE any key mattered, on the same step with the same first error
 //   FLAKY   the two runs disagree
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdtempSync, writeFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 
@@ -27,10 +27,18 @@ const OUR_FAULT = /EACCES|Permission denied|must be run as root|are you root|sud
 // A new Sprite user's PATH minus anything personal: /.sprite/bin holds the image's python/node shims.
 const SPRITE_PATH = "/.sprite/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 
-function sh(argv: string[], timeoutS: number, input?: string) {
+// Async so run a and run b go side by side (the demo needs speed; they are separate users anyway).
+function sh(argv: string[], timeoutS: number): Promise<{ code: number; out: string; secs: number }> {
   const t0 = Date.now();
-  const r = spawnSync(argv[0], argv.slice(1), { encoding: "utf8", timeout: timeoutS * 1000, input, maxBuffer: 32 << 20 });
-  return { code: r.status ?? (r.signal ? 124 : 1), out: (r.stdout ?? "") + (r.stderr ?? ""), secs: (Date.now() - t0) / 1000 };
+  return new Promise((done) => {
+    const p = spawn(argv[0], argv.slice(1), { stdio: ["ignore", "pipe", "pipe"] });
+    let out = "", timedOut = false;
+    p.stdout.on("data", (d) => { if (out.length < 32 << 20) out += d; });
+    p.stderr.on("data", (d) => { if (out.length < 32 << 20) out += d; });
+    const t = setTimeout(() => { timedOut = true; p.kill("SIGKILL"); }, timeoutS * 1000);
+    p.on("close", (code) => { clearTimeout(t); done({ code: timedOut ? 124 : code ?? 1, out, secs: (Date.now() - t0) / 1000 }); });
+    p.on("error", (e) => { clearTimeout(t); done({ code: 127, out: String(e), secs: (Date.now() - t0) / 1000 }); });
+  });
 }
 
 export function firstError(out: string): string {
@@ -50,9 +58,9 @@ export function keyEnv(qs: Quickstart): string[] {
   return [...names].map((n) => `${n}=twice-dummy-not-a-real-key`);
 }
 
-export function runOnce(qs: Quickstart, tag: string): Run {
+export async function runOnce(qs: Quickstart, tag: string): Promise<Run> {
   const user = `twice-${tag}-${Math.random().toString(36).slice(2, 7)}`;
-  sh(["sudo", "useradd", "-m", "-s", "/bin/bash", user], 30);
+  await sh(["sudo", "useradd", "-m", "-s", "/bin/bash", user], 30);
   const home = `/home/${user}`;
   const t0 = Date.now();
   let res: Run = { user, ok: true, reached_key: false, secs: 0 };
@@ -63,13 +71,13 @@ export function runOnce(qs: Quickstart, tag: string): Run {
         const body = (written.has(s.file) ? written.get(s.file) + "\n" : "") + (s.content ?? "");
         written.set(s.file, body);
         const tmp = mkdtempSync("/tmp/twice-"); const p = join(tmp, "f"); writeFileSync(p, body); chmodSync(p, 0o644);
-        sh(["sudo", "install", "-D", "-o", user, "-g", user, "-m", "644", p, join(home, s.file)], 30);
+        await sh(["sudo", "install", "-D", "-o", user, "-g", user, "-m", "644", p, join(home, s.file)], 30);
         continue;
       }
       if (!s.run) continue;
       // env -i: nothing from the elf leaks in. -i -l = a new terminal tab: .bashrc runs, so an installer
       // that says "restart your shell" gets what a real stranger's next tab would get.
-      const r = sh(["sudo", "-u", user, "env", "-i", `HOME=${home}`, `USER=${user}`, `PATH=${SPRITE_PATH}`, "TERM=dumb", ...keyEnv(qs), "bash", "-ilc", `cd ~ && ${STRANGER} && ${s.run}`], s.timeout_s ?? 300);
+      const r = await sh(["sudo", "-u", user, "env", "-i", `HOME=${home}`, `USER=${user}`, `PATH=${SPRITE_PATH}`, "TERM=dumb", ...keyEnv(qs), "bash", "-ilc", `cd ~ && ${STRANGER} && ${s.run}`], s.timeout_s ?? 300);
       // Docs that wrap the call in try/except print the error and exit 0. Read the output, not the exit code.
       const swallowed = r.code === 0 && !/^(pip|npm|pnpm|yarn|uv|bun) (install|add)/.test(s.run) && /Traceback|Exception:|\b\w*Error: |ERR!/.test(r.out);
       if (r.code !== 0 || swallowed) {
@@ -79,8 +87,8 @@ export function runOnce(qs: Quickstart, tag: string): Run {
       }
     }
   } finally {
-    sh(["sudo", "pkill", "-KILL", "-u", user], 10);
-    sh(["sudo", "userdel", "-r", "-f", user], 30);
+    await sh(["sudo", "pkill", "-KILL", "-u", user], 10);
+    await sh(["sudo", "userdel", "-r", "-f", user], 30);
   }
   res.secs = Math.round((Date.now() - t0) / 100) / 10;
   return res;
@@ -101,11 +109,11 @@ export function judge(qs: Quickstart, runs: Run[]): Verdict {
   return { ...base, verdict: "FLAKY", why: "the two fresh runs disagree, so nobody gets blamed" };
 }
 
-export function checkTwice(qs: Quickstart): Verdict {
-  return judge(qs, [runOnce(qs, "a"), runOnce(qs, "b")]);
+export async function checkTwice(qs: Quickstart): Promise<Verdict> {
+  return judge(qs, await Promise.all([runOnce(qs, "a"), runOnce(qs, "b")]));
 }
 
 if (import.meta.main) {
   const qs: Quickstart = JSON.parse(await Bun.file(process.argv[2]).text());
-  console.log(JSON.stringify(checkTwice(qs), null, 2));
+  console.log(JSON.stringify(await checkTwice(qs), null, 2));
 }
