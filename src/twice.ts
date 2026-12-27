@@ -8,6 +8,7 @@ import { checkTwice, type Verdict } from "./check.ts";
 import { extractAgreed, gateway } from "./extract.ts";
 import { sweater, sweaterMd } from "./sweater.ts";
 import { vendorsFor } from "./deps.ts";
+import { toBox } from "./box.ts";
 
 type Row = Verdict | { vendor: string; url: string; verdict: "UNREADABLE"; why: string };
 
@@ -56,4 +57,5 @@ if (import.meta.main) {
     const j: any = await r.json().catch(() => ({}));
     console.error(`issue: ${r.status} ${j.html_url ?? JSON.stringify(j).slice(0, 200)}`);
   }
+  if (process.argv.includes("--box")) console.error(await toBox(`${new Date().toISOString().slice(0, 10)}-${tag}.md`, sweaterMd(rows, process.argv[3] ?? "list")));
 }
