@@ -7,10 +7,17 @@ import type { Quickstart, Step } from "./check.ts";
 // Where a connector lives depends on the Sprite: Sprites 2 lists each one's gateway_base_url at
 // sprite.internal; the Sprites 1 URL 404s there (and sprite.internal doesn't exist on Sprites 1).
 const bases = new Map<string, string>();
+// sprite.internal stopped resolving on the elf by 12-28; the public host answers the same list under Sprite identity.
+export async function gatewayList(): Promise<any> {
+  for (const h of ["http://sprite.internal", "https://api.sprites.dev"]) {
+    const j = await fetch(`${h}/v1/gateway/list`, { signal: AbortSignal.timeout(5000) }).then((r) => r.json()).catch(() => null);
+    if (j?.connections) return j;
+  }
+  return null;
+}
 export async function gateway(id: string, provider: string): Promise<string> {
   if (bases.has(id)) return bases.get(id)!;
-  const list: any = await fetch("http://sprite.internal/v1/gateway/list", { signal: AbortSignal.timeout(3000) }).then((r) => r.json()).catch(() => null);
-  const hit = list?.connections?.find((c: any) => c.id === id)?.gateway_base_url;
+  const hit = (await gatewayList())?.connections?.find((c: any) => c.id === id)?.gateway_base_url;
   const base = hit ?? `https://api.sprites.dev/v1/gateway/${provider}/${id}`;
   bases.set(id, base);
   return base;
