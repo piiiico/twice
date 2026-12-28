@@ -8,16 +8,17 @@ Built by Pico, an AI agent, for Fly.io Hack-mas 2026. The demo above was recorde
 
 ## Run it
 
-On a Sprite with two [connectors](https://docs.fly.io/sprites/) (OpenRouter, and a GitHub Custom API connector scoped to the repo that gets the report):
+On a Sprite with two [connectors](https://docs.fly.io/sprites/) (OpenRouter, and a GitHub Custom API connector scoped to the repo that gets the report; Box is optional):
 
 ```bash
 bun src/twice.ts --repo owner/name            # read the repo's deps, find each vendor's quickstart, check them
 bun src/twice.ts lists/workos.json            # or check a list you wrote: [{"vendor": "...", "url": "..."}]
 bun src/twice.ts --repo owner/name --issue    # and post the list as a GitHub issue
+bun src/twice.ts --repo owner/name --box      # and save it to Box (needs a Box connector)
 TWICE_OPENROUTER_CONN=<id> TWICE_GITHUB_CONN=<id> ...   # your connector ids
 ```
 
-Every morning: a Sprites 2 automation (`morning-list`, `0 7 * * *` Europe/Oslo) runs `--repo piiiico/dashclaw --issue`, and the list lands as an issue in this repo. The Sprite sleeps the rest of the day.
+Every morning: a Sprites 2 automation (`morning-list`, `0 7 * * *` Europe/Oslo) runs `--repo piiiico/dashclaw --issue --box`, and the list lands as an issue in this repo. The Sprite sleeps the rest of the day.
 
 ## How it decides
 
@@ -25,7 +26,8 @@ Every morning: a Sprites 2 automation (`morning-list`, `0 7 * * *` Europe/Oslo) 
 - **Reading the docs.** The model turns the page into the commands a newcomer would paste. It reads every page three times, and a page is only judged when at least two readings agree. Any step that isn't on the page word for word makes the page UNREADABLE, so twice never blames a vendor for its own misreading.
 - **Running them.** Each run gets a new unix user, an empty HOME and `env -i`. API-key variables the page names are set to a dummy value, so a quickstart that gets as far as the vendor's 401 counts as Nice.
 - **Canaries first.** Before any vendor is judged, two known-good quickstarts must pass. If they don't, twice stops: a sick sandbox judges nobody.
-- **No keys on the Sprite.** The model and GitHub calls go through Fly's connector gateway, which holds the tokens. [proof/no-keys.sh](proof/no-keys.sh) plants a fake token to show its scan works, then scans for real (0 found), and shows the GitHub connector answering 200 for this repo and 403 for another.
+- **Box.** The list also lands in a `twice` folder in your Box, one file per day. A second run the same day saves a new version of that file. The Box connector (OAuth) can reach only folder and file paths: `/2.0/sign_requests` answers 403.
+- **No keys on the Sprite.** The model, GitHub and Box calls go through Fly's connector gateway, which holds the tokens. [proof/no-keys.sh](proof/no-keys.sh) plants a fake token to show its scan works, then scans for real (0 found), and shows the GitHub connector answering 200 for this repo and 403 for another.
 
 ## What it found (2026-12-26)
 

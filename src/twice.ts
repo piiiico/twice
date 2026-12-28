@@ -45,6 +45,7 @@ if (import.meta.main) {
   rows.push(...out);
   const dir = join(import.meta.dir, "..", "results"); mkdirSync(dir, { recursive: true });
   const tag = (process.argv[2] === "--repo" ? process.argv[3] : process.argv[2]).replace(/^.*\//, "").replace(/\.json$/, "");
+  const label = process.argv[2] === "--repo" ? process.argv[3] : tag; // argv[3] is a flag when a list file is given
   writeFileSync(join(dir, `${new Date().toISOString().slice(0, 10)}-${tag}.json`), JSON.stringify(rows, null, 2));
   console.log(sweater(rows));
   if (process.argv.includes("--issue")) {
@@ -52,10 +53,10 @@ if (import.meta.main) {
     const GH = process.env.TWICE_GITHUB_CONN ?? "Ts8zouzdLI85OvO8vPN3xQ";
     const r = await fetch(`${await gateway(GH, "custom_api")}/repos/piiiico/twice/issues`, {
       method: "POST", headers: { "Content-Type": "application/json", Accept: "application/vnd.github+json", "User-Agent": "twice (AI agent by Pico)" },
-      body: JSON.stringify({ title: `Checked twice ${new Date().toISOString().slice(0, 10)}: ${rows.filter((x) => x.verdict === "NAUGHTY").length} naughty, ${rows.filter((x) => x.verdict === "NICE").length} nice`, body: sweaterMd(rows, process.argv[3] ?? "list") }),
+      body: JSON.stringify({ title: `Checked twice ${new Date().toISOString().slice(0, 10)}: ${rows.filter((x) => x.verdict === "NAUGHTY").length} naughty, ${rows.filter((x) => x.verdict === "NICE").length} nice`, body: sweaterMd(rows, label) }),
     });
     const j: any = await r.json().catch(() => ({}));
     console.error(`issue: ${r.status} ${j.html_url ?? JSON.stringify(j).slice(0, 200)}`);
   }
-  if (process.argv.includes("--box")) console.error(await toBox(`${new Date().toISOString().slice(0, 10)}-${tag}.md`, sweaterMd(rows, process.argv[3] ?? "list")));
+  if (process.argv.includes("--box")) console.error(await toBox(`${new Date().toISOString().slice(0, 10)}-${tag}.md`, sweaterMd(rows, label)));
 }
