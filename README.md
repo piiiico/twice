@@ -33,7 +33,7 @@ Every morning: a Sprites 2 automation (`morning-list`, `0 7 * * *` Europe/Oslo) 
 
 | Quickstart | Verdict |
 |---|---|
-| WorkOS Directory Sync, "Get directory user" (Node) | **Naughty**: the snippet mixes `require()` with top-level `await`, so `node index.js` stops with `ReferenceError: Cannot determine intended module format`. Same failure in both runs, on two different Sprites. We reported it to WorkOS privately before showing it here. (Pasted into the `node` REPL, it works.) |
+| WorkOS Directory Sync, "Get directory user" (Node) | **Naughty → fixed**: the snippet mixed `require()` with top-level `await`, so `node index.js` stopped with `ReferenceError: Cannot determine intended module format`. Same failure in both runs, on two different Sprites. We reported it to WorkOS privately on Dec 26; WorkOS confirmed the fix on Dec 30 ("We've made this change ✅") and the live page now uses `import` throughout (re-read Dec 31: 0 `require(`). |
 | WorkOS Vault, Pinecone, Deepgram, OpenAI | Nice: got as far as the key check, twice |
 | Box (Python and npm), Vercel | Nice: ran clean, twice |
 | Stripe, Neon | Unreadable: no runnable commands on the chosen page, or the three readings disagreed. Not judged |
